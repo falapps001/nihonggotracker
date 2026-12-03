@@ -41,3 +41,14 @@ Settings → **Backup (JSON)** sebulan sekali, lalu simpan file-nya di Google Dr
 | `sw.js`, `manifest.webmanifest`, `icons/` | Supaya bisa di-install dan dipakai offline |
 
 Setiap kali kode diubah, naikkan nomor versi di semua tempat (`VERSION` di `app.js`, `CACHE` di `sw.js`, dan `?v=` di `index.html`, `app.js`, `sync.js`) supaya perangkat langsung mengambil versi baru.
+
+## Widget iPhone (Scriptable)
+File [`scriptable/nihongo-widget.js`](scriptable/nihongo-widget.js) adalah widget Home Screen yang membaca data dari akun yang sama.
+
+1. Install **Scriptable** dari App Store.
+2. Di iPhone, buka https://raw.githubusercontent.com/falapps001/nihonggotracker/main/scriptable/nihongo-widget.js, lalu salin semua teksnya.
+3. Scriptable → **+** → tempel → ganti nama script jadi **Nihongo** → **Done**.
+4. Ketuk script itu sekali, lalu masuk dengan email dan password akun Nihongo Tracker. Password tidak disimpan; yang disimpan hanya token login di Keychain.
+5. Home Screen → tahan → **+** → **Scriptable** → pilih ukuran → **Add Widget**. Tahan widget → **Edit Widget** → Script: **Nihongo**. Parameter (opsional): level, misalnya `N3`.
+
+Isi widget: jumlah chapter yang perlu direview hari ini, progres Today's plan, streak, sisa hari ke ujian, dan (ukuran sedang/besar) daftar review serta grafik 7 hari ke depan. iOS memperbarui widget sendiri kira-kira setiap 15–60 menit.
