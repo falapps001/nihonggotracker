@@ -107,7 +107,12 @@ async function pull(auth, cache) {
   });
   cache.updated = Date.now();
 }
-const loadCache = () => { try { return JSON.parse(fm.readString(CACHE)); } catch (e) { return { lastPull: 0, sessions: {}, meta: null, updated: 0 }; } };
+function loadCache() {
+  const empty = { lastPull: 0, sessions: {}, meta: null, updated: 0 };
+  // Di Scriptable, membaca file yang belum ada menghasilkan null (bukan error), jadi cek dulu
+  if (!fm.fileExists(CACHE)) return empty;
+  try { const c = JSON.parse(fm.readString(CACHE)); return c && typeof c === 'object' && c.sessions ? Object.assign(empty, c) : empty; } catch (e) { return empty; }
+}
 
 /* ---------- hitung isi widget ---------- */
 function compute(cache, wantLevel) {
@@ -241,7 +246,11 @@ async function run() {
     note = 'Not signed in · showing saved data';
   } else {
     try { await pull(auth, cache); fm.writeString(CACHE, JSON.stringify(cache)); }
-    catch (e) { note = `Offline · updated ${new Date(cache.updated || 0).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`; }
+    catch (e) {
+      console.log('Sync failed: ' + e.message);
+      if (!cache.meta) return { msg: 'Could not load your data. Check your internet connection and try again.' };
+      note = `Offline · updated ${new Date(cache.updated || 0).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    }
   }
   return { r: compute(cache, args.widgetParameter), note };
 }
