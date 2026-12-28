@@ -89,6 +89,7 @@ async function pull(auth, cache) {
   const headers = { Authorization: `Bearer ${auth.idToken}`, 'Content-Type': 'application/json' };
   const mr = new Request(`${base}/meta/state`); mr.headers = headers;
   const m = await mr.loadJSON();
+  if (m && m.error && m.error.code !== 404) throw new Error(m.error.message); // 404 = akun baru, belum ada data
   if (m && m.fields) cache.meta = obj(m.fields);
   // hanya catatan yang berubah sejak tarikan terakhir (hemat kuota Firebase)
   const q = new Request(`${base}:runQuery`); q.method = 'POST'; q.headers = headers;
@@ -98,8 +99,10 @@ async function pull(auth, cache) {
     orderBy: [{ field: { fieldPath: 'srv' }, direction: 'ASCENDING' }],
   } });
   const rows = await q.loadJSON();
-  if (rows && rows.error) throw new Error(rows.error.message);
-  (Array.isArray(rows) ? rows : []).forEach(r => {
+  // runQuery bisa mengirim error sebagai objek atau di dalam array
+  const list = [].concat(rows || []), bad = list.find(x => x.error);
+  if (bad) throw new Error(bad.error.message);
+  list.forEach(r => {
     if (!r.document) return;
     const s = obj(r.document.fields || {});
     if (s.srv > (cache.lastPull || 0)) cache.lastPull = s.srv;
@@ -109,9 +112,8 @@ async function pull(auth, cache) {
 }
 function loadCache() {
   const empty = { lastPull: 0, sessions: {}, meta: null, updated: 0 };
-  // Di Scriptable, membaca file yang belum ada menghasilkan null (bukan error), jadi cek dulu
-  if (!fm.fileExists(CACHE)) return empty;
-  try { const c = JSON.parse(fm.readString(CACHE)); return c && typeof c === 'object' && c.sessions ? Object.assign(empty, c) : empty; } catch (e) { return empty; }
+  // Di Scriptable, membaca file yang belum ada menghasilkan null (bukan error)
+  try { return JSON.parse(fm.readString(CACHE)) || empty; } catch (e) { return empty; }
 }
 
 /* ---------- hitung isi widget ---------- */
@@ -236,20 +238,21 @@ async function askLogin() {
 }
 async function run() {
   const cache = loadCache(); let note = '';
-  let auth = null;
-  try { auth = await session(); } catch (e) { auth = null; }
-  if (!auth && !config.runsInWidget) {
+  let auth = null, failed = null;
+  // token ditolak server = perlu login lagi; kegagalan lain (misalnya internet mati) = offline
+  try { auth = await session(); } catch (e) { if (!/TOKEN|USER/.test(e.message)) failed = e; }
+  if (!auth && !failed && !config.runsInWidget) {
     try { auth = await askLogin(); } catch (e) { const a = new Alert(); a.title = 'Sign in failed'; a.message = /INVALID|PASSWORD|EMAIL/.test(e.message) ? 'Wrong email or password.' : e.message; a.addAction('OK'); await a.present(); }
   }
-  if (!auth) {
+  if (!auth && !failed) {
     if (!cache.meta) return { msg: 'Open Scriptable and run this script once to sign in.' };
     note = 'Not signed in · showing saved data';
   } else {
-    try { await pull(auth, cache); fm.writeString(CACHE, JSON.stringify(cache)); }
-    catch (e) {
-      console.log('Sync failed: ' + e.message);
-      if (!cache.meta) return { msg: 'Could not load your data. Check your internet connection and try again.' };
-      note = `Offline · updated ${new Date(cache.updated || 0).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    if (auth) try { await pull(auth, cache); fm.writeString(CACHE, JSON.stringify(cache)); } catch (e) { failed = e; }
+    if (failed) {
+      console.log('Sync failed: ' + failed.message);
+      if (!cache.updated) return { msg: 'Could not load your data. Check your internet connection and try again.' };
+      note = `Offline · updated ${new Date(cache.updated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     }
   }
   return { r: compute(cache, args.widgetParameter), note };
