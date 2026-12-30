@@ -26,7 +26,7 @@ public class SyncJob extends JobService {
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final long LIMIT = 60_000;
-    private static WebView web;
+    static WebView web;
     private static Runnable end;
 
     static void periodic(Context c) {

@@ -24,6 +24,7 @@ import java.time.ZonedDateTime;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
@@ -83,6 +84,21 @@ public class AppTest {
         assertEquals(2, Shadows.shadowOf(am).getScheduledAlarms().size());
         Engine.save(c, "{\"reminder\":{\"on\":false,\"time\":\"19:00\",\"skip\":true}}");
         assertEquals(1, Shadows.shadowOf(am).getScheduledAlarms().size()); // tinggal ganti hari
+    }
+
+    @Test
+    public void syncLatarBelakang() {
+        Context c = RuntimeEnvironment.getApplication();
+        SyncJob job = Robolectric.buildService(SyncJob.class).create().get();
+        Engine.save(c, "{\"account\":false}");
+        assertFalse("tanpa akun tidak perlu sync", job.onStartJob(null));
+        Engine.save(c, "{\"account\":true}");
+        assertTrue(job.onStartJob(null));
+        assertEquals("https://localhost/index.html", Shadows.shadowOf(SyncJob.web).getLastLoadedUrl());
+        new SyncJob.Page(c).push("{\"account\":true,\"cards\":[]}");
+        assertTrue(Engine.load(c).has("cards"));
+        SyncJob.close();
+        assertNull(SyncJob.web);
     }
 
     @Test
