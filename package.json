@@ -1,0 +1,20 @@
+{
+  "name": "nihongo-tracker",
+  "version": "1.1.0",
+  "private": true,
+  "scripts": {
+    "www": "node scripts/www.mjs && cap sync android",
+    "test": "node tests/logic.test.js",
+    "apk": "npm run www && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1",
+    "@fontsource/inter": "6.0.1",
+    "@fontsource/zen-kaku-gothic-new": "6.0.1",
+    "firebase": "10.12.2"
+  }
+}

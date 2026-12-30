@@ -22,7 +22,7 @@ Aplikasi pencatat belajar bahasa Jepang per chapter, dengan jadwal review otomat
 
 ### 3. Install di perangkat
 - **iPhone/iPad:** buka link di **Safari** → tombol Share → **Add to Home Screen**. Selalu buka aplikasi dari ikon ini, supaya iOS tidak menghapus datanya.
-- **Android:** buka di Chrome → menu ⋮ → **Install app**.
+- **Android:** pasang APK, lihat bagian Aplikasi Android (widget dan pengingat hanya ada di sana).
 - **Laptop:** buka di Chrome/Edge → ikon install di address bar.
 
 Setelah itu buka **Settings → Create account** (email + password) di perangkat pertama, lalu **Sign in** dengan akun yang sama di perangkat lain.
@@ -37,10 +37,35 @@ Settings → **Backup (JSON)** sebulan sekali, lalu simpan file-nya di Google Dr
 | `app.js` | Logika aplikasi: jadwal review, tampilan, penyimpanan lokal |
 | `sync.js` | Login dan sync dengan Firebase |
 | `firebase-config.js` | Konfigurasi project Firebase |
+| `native.js`, `android/` | Jembatan ke aplikasi Android, dan kode widget, pengingat, serta sync latar belakang |
 | `firestore.rules` | Aturan keamanan: setiap akun hanya bisa membaca datanya sendiri |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Supaya bisa di-install dan dipakai offline |
 
-Setiap kali kode diubah, naikkan nomor versi di semua tempat (`VERSION` di `app.js`, `CACHE` di `sw.js`, dan `?v=` di `index.html`, `app.js`, `sync.js`) supaya perangkat langsung mengambil versi baru.
+Setiap kali kode diubah, naikkan nomor versi di semua tempat (`VERSION` di `app.js`, `CACHE` di `sw.js`, `?v=` di `index.html`, `app.js`, `sync.js`, serta `versionCode` dan `versionName` di `android/app/build.gradle`) supaya perangkat langsung mengambil versi baru.
+
+## Aplikasi Android (APK)
+
+### Pasang
+1. Di aplikasi lama (PWA), pastikan sudah **Sign in** dan sync, lalu buat **Backup (JSON)**.
+2. Salin `nihongo-tracker.apk` ke HP, lalu ketuk. Izinkan pemasangan dari aplikasi itu bila diminta. Aplikasi yang tidak terdaftar di Google mungkin perlu [advanced flow](https://developer.android.com/developer-verification/guides) dulu.
+3. Buka **Nihongo Tracker**, lalu **Settings → Sync → Sign in** dengan akun yang sama.
+4. **Settings → Reminder**: nyalakan, lalu tekan **Allow** dan **Fix** bila muncul.
+5. Infinix: Settings → Apps → Nihongo Tracker → Battery → **Unrestricted**, dan Phone Master → Auto-start → nyalakan (nama menu bisa sedikit berbeda).
+6. Widget: tahan layar utama → **Widgets** → **Nihongo Tracker**.
+
+Versi baru dipasang di atas yang lama; data tidak hilang. Saat aplikasi tertutup, catatan dari perangkat lain diambil kira-kira tiap jam.
+
+### Kunci tanda tangan
+`nihongo-tracker.keystore` dan `keystore.properties` diperlukan untuk setiap versi baru. Simpan di Google Drive pribadi dan jangan dibagikan. Kalau hilang, aplikasi harus dihapus dulu sebelum versi baru bisa dipasang. Keduanya tidak ada di GitHub.
+
+### Membuat APK
+Perlu Node 24, JDK 21, dan Android SDK 37. Taruh kedua file kunci di folder `android/`, lalu:
+
+```
+npm ci
+npm run apk
+```
+Hasilnya di `android/app/build/outputs/apk/release/app-release.apk`. Tes: `npm test` dan `cd android && ./gradlew testDebugUnitTest`.
 
 ## Widget iPhone (Scriptable)
 File [`scriptable/nihongo-widget.js`](scriptable/nihongo-widget.js) adalah widget Home Screen yang membaca data dari akun yang sama.

@@ -8,9 +8,11 @@
 // Setiap tulisan diberi `srv` (waktu server), sehingga perangkat lain cukup menarik
 // catatan yang berubah sejak tarikan terakhir. Hemat kuota baca.
 
-import { firebaseConfig } from './firebase-config.js?v=1.0.4';
+import { firebaseConfig } from './firebase-config.js?v=1.1.0';
+import { app } from './native.js?v=1.1.0';
 
-const CDN = 'https://www.gstatic.com/firebasejs/10.12.2';
+const SDK = '10.12.2'; // sama dengan versi firebase di package.json
+const CDN = app ? './firebase' : `https://www.gstatic.com/firebasejs/${SDK}`;
 let fb = null, auth = null, db = null, current = null, hooks = null;
 let timer = null, busy = false, again = false, status = 'off', statusInfo = '';
 

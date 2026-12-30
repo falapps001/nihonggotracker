@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.falapps001.nihongotracker",
+  "appName": "Nihongo Tracker",
+  "webDir": "www",
+  "backgroundColor": "#f3f4f7",
+  "plugins": { "SystemBars": { "initialViewportFitValueHint": "cover" } }
+}

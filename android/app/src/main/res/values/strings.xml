@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nihongo Tracker</string>
+    <string name="widget">Reviews</string>
+    <string name="widget_about">Reviews due today, your streak and today\'s plan</string>
+    <string name="due">due</string>
+    <string name="none">Nothing to review today.</string>
+</resources>
