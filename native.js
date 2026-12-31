@@ -3,6 +3,7 @@
 const cap = globalThis.Capacitor, bg = globalThis.NihongoBg;
 const on = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
 export const app = on || !!bg;
+export const background = !!bg;
 const call = (m, o = {}) => cap.nativePromise('NihongoNative', m, o);
 
 let get = null, last = '', timer = 0;

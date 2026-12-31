@@ -69,3 +69,11 @@ a.pickBook('n5'); assert.deepEqual(a.histSessions().map(x => x.m), ['a', 'tua'])
 // tahun paling awal harus aman untuk ratusan ribu catatan: Math.min(...) gagal di sekitar 125.000
 assert(!/Math\.(min|max)\([^)]*\.\.\.(levelSessions|data\.sessions|all)\b/.test(src));
 console.log('Semua uji lolos');
+
+// tur: data contoh harus lolos pemeriksaan yang sama dengan backup, dan tiap langkah lengkap
+import('../tour.js').then(T => {
+  const add = (s, n) => new Date(Date.parse(s) + n * 864e5).toISOString().slice(0, 10), s = T.sample('2027-01-01', add);
+  check(s); assert(app('2027-01-01', s).androidState().days[0].total > 1);
+  T.steps(true).forEach(x => assert(x.s && x.t && x.x && (!x.go || x.go.length === 2), x.t));
+  console.log('Uji tur lolos');
+});

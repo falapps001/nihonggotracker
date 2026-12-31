@@ -1,7 +1,9 @@
-import * as Sync from './sync.js?v=1.1.0';
-import * as Native from './native.js?v=1.1.0';
+import * as Live from './sync.js?v=1.2.0';
+import * as Native from './native.js?v=1.2.0';
+import * as Tour from './tour.js?v=1.2.0';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
+let Sync = Live; // selama tur diganti tiruan
 
 /* ---------- utils ---------- */
 const LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1'];
@@ -40,7 +42,14 @@ const openDb = () => new Promise((ok, no) => {
   q.onsuccess = () => { q.result.onversionchange = () => q.result.close(); ok(q.result); }; q.onerror = () => no(q.error);
 });
 const dbGet = () => new Promise((ok, no) => { const q = idb.transaction('kv').objectStore('kv').get('state'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
-const dbPut = () => new Promise((ok, no) => { const t = idb.transaction('kv', 'readwrite'); t.objectStore('kv').put({ data, sync }, 'state'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
+const dbPut = () => new Promise((ok, no) => { const t = idb.transaction('kv', 'readwrite'); t.objectStore('kv').put(onReal(() => ({ data, sync })), 'state'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); });
+// Selama tur, data asli disimpan di demo dan data, sync, ui berisi contoh. onReal menjalankan fn (tanpa await) pada data asli.
+let demo = null;
+function onReal(fn) {
+  if (!demo) return fn();
+  const sample = { data, sync, ui }; ({ data, sync, ui } = demo); demo = null;
+  try { return fn(); } finally { demo = { data, sync, ui }; ({ data, sync, ui } = sample); }
+}
 let idb = null, stored = null, saved = null;
 try { idb = await openDb(); stored = await dbGet(); }
 catch (e) {
@@ -60,8 +69,10 @@ if (idb && !stored) { // pindahan sekali dari localStorage; salinan lama dihapus
 const saveFailed = () => toast('Could not save on this device. Storage may be full.');
 function save() {
   try {
-    localStorage.setItem(UKEY, JSON.stringify(ui));
-    if (!idb) { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem(SKEY, JSON.stringify(sync)); }
+    onReal(() => {
+      localStorage.setItem(UKEY, JSON.stringify(ui));
+      if (!idb) { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem(SKEY, JSON.stringify(sync)); }
+    });
   } catch (e) { if (!idb) saveFailed(); }
   // iOS bisa memutus koneksi saat aplikasi di latar belakang: buka lagi sekali, lalu coba ulang
   if (idb) saved = dbPut().catch(async () => { idb = await openDb(); await dbPut(); }).catch(saveFailed);
@@ -398,7 +409,8 @@ function viewRiwayat() {
 let devices = null, devLoading = false;
 async function loadDevices() {
   if (devLoading || !Sync.user()) return; devLoading = true;
-  try { devices = await Sync.listDevices(); } catch (e) { devices = devices || []; }
+  const from = Sync; // tur bisa mulai atau selesai selama menunggu
+  try { const d = await from.listDevices(); if (from === Sync) devices = d; } catch (e) { if (from === Sync) devices = devices || []; }
   devLoading = false; if (ui.tab === 'settings' && !form) render();
 }
 const backupLate = () => data.sessions.length > 0 && Date.now() - sync.lastBackup > 30 * 864e5; // disarankan sebulan sekali
@@ -462,7 +474,7 @@ const GUIDE = [
     '<b>Restore from backup</b>: bandingkan dulu isinya, baru data diganti.',
     'Salah hapus? Tekan <b>Undo</b> di bawah layar. Waktunya 10 detik, atau 30 detik untuk Reset dan Restore.']],
 ];
-const guide = () => `<p class="note">Ketuk satu topik untuk membukanya.</p><div class="guide">${GUIDE.map(([t, list], i) => { const id = '_g' + i, open = ui.open.includes(id); return `<div><div class="gtop" data-toggle="${id}" role="button" tabindex="0" aria-expanded="${open}">${chevron(open)}<span>${t}</span></div>${open ? `<ul>${list.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>`;
+const guide = () => `${demo ? '' : '<div><button class="btn sm primary" data-tour>Mulai tur fitur</button></div>'}<p class="note">Ketuk satu topik untuk membukanya.</p><div class="guide">${GUIDE.map(([t, list], i) => { const id = '_g' + i, open = ui.open.includes(id); return `<div><div class="gtop" data-toggle="${id}" role="button" tabindex="0" aria-expanded="${open}">${chevron(open)}<span>${t}</span></div>${open ? `<ul>${list.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>`;
 // Pengingat harian, hanya di aplikasi Android. Disimpan per perangkat (ui), tidak ikut sync
 const reminder = () => Object.assign({ on: false, time: '19:00', skip: true }, ui.reminder);
 let perm = { notif: true, battery: true };
@@ -533,6 +545,7 @@ function toCSV() {
   return '\ufeff' + ['date,level,book,chapter,score,label,note,type,vocab_grammar,reading,language_reading,listening,total,result', ...rows].join('\n');
 }
 async function saveFile(name, text, type) {
+  if (demo) { toast('Di tur ini berkas tidak dibuat.'); return true; }
   if (Native.app) {
     try { await Native.saveDoc(name, text, type); toast('Saved in Documents/Nihongo Tracker.'); return true; } catch (e) { toast('File not saved.'); return false; }
   }
@@ -553,14 +566,14 @@ const formState = () => JSON.stringify([form.score, ...[...document.querySelecto
 const focusOn = s => { const x = s && document.querySelector(s); if (x) x.focus({ preventScroll: true }); return !!x; };
 function renderModal() {
   const el = document.getElementById('modal'), had = !!el.innerHTML, active = keyOf(document.activeElement);
-  document.querySelectorAll('body > :not(#modal):not(#toast):not(script)').forEach(x => x.inert = !!form);
+  document.querySelectorAll('body > :not(#modal):not(#tour):not(#toast):not(script)').forEach(x => x.inert = !!form);
   if (!form) {
     el.innerHTML = '';
     if (had) setTimeout(() => { if (!form && document.activeElement === document.body) focusOn(opener) || focusOn('#tabs [aria-current=page]'); });
     return;
   }
   const head = title => `<div class="row"><h3>${title}</h3><button type="button" class="btn sm" data-close>Close</button></div>`;
-  const wrap = (label, inner) => `<div class="overlay" data-close><form class="sheet${form._shown ? ' noanim' : ''}" id="f" role="dialog" aria-modal="true" tabindex="-1" aria-label="${label}">${inner}</form></div>`;
+  const wrap = (label, inner) => `<div class="overlay" data-close><form class="sheet${form._shown ? ' noanim' : ''}" id="f" role="dialog" aria-modal="${!demo}" tabindex="-1" aria-label="${label}">${inner}</form></div>`;
   if (form.kind === 'log') {
     const m = mat(form.m); if (!m) { form = null; el.innerHTML = ''; return; }
     const same = sameDay(form.m, form.ch, form.date);
@@ -631,7 +644,7 @@ function renderModal() {
       ${isMe ? '<p class="note">This is the device you are using now.</p>' : '<button type="button" class="btn danger" data-rmdevice>Remove from list</button><p class="note">Removing only hides it here. If that device syncs again, it shows up again.</p>'}`);
   }
   if (!form._shown) { opener = active; form._init = formState(); focusOn('#f'); } else focusOn(active) || focusOn('#f');
-  form._shown = true;
+  form._shown = true; tourMark();
 }
 
 /* ---------- render ---------- */
@@ -655,12 +668,14 @@ function render() {
   const chosen = document.querySelector('.bookpick [aria-pressed="true"]');
   if (chosen) chosen.parentNode.scrollLeft = chosen.offsetLeft - chosen.parentNode.offsetLeft - 40;
   document.querySelectorAll('[data-scroll-to]').forEach(e => e.scrollLeft = +e.dataset.scrollTo * 15 - e.clientWidth + 90);
+  tourMark();
 }
 function toast(msg, undo, ms = undo ? 10000 : 3000) {
   const t = document.getElementById('toast'); t.textContent = msg; t.hidden = false;
   if (undo) { const u = document.createElement('button'); u.textContent = 'Undo'; u.addEventListener('click', () => { t.hidden = true; undo(); }, { once: true }); t.append(u); }
   clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, ms);
 }
+const hideToast = () => { document.getElementById('toast').hidden = true; };
 function openLog(key) { const [m, ch] = key.split(':'); form = { kind: 'log', m, ch: +ch, date: today(), score: null, note: '' }; prefill(); renderModal(); }
 const markExamPick = () => document.querySelectorAll('[data-examdate]').forEach(x => x.setAttribute('aria-pressed', x.dataset.examdate === document.getElementById('e-d').value));
 function closeModal() { form = null; renderModal(); }
@@ -669,10 +684,60 @@ function dismissModal() { if (formState() === form._init) closeModal(); else toa
 function armed(b, label) { if (b.dataset.armed) return true; b.dataset.armed = 1; b.textContent = label; return false; }
 function setSpin(on) { document.querySelectorAll('[data-sync]').forEach(b => b.classList.toggle('spin', on)); }
 
+/* ---------- tur ---------- */
+const tour = { steps: Tour.steps(Native.app), at: 0 };
+const tourSee = s => { const x = document.querySelector(s); return x && x.getClientRects().length ? x : null; };
+function tourMark() {
+  if (!demo) return;
+  document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on'));
+  const s = tour.steps[tour.at].el, x = s && tourSee(s); if (x) x.classList.add('tour-on');
+}
+function tourFill() { data = Tour.sample(today(), addDays); Object.assign(sync, { lastBackup: 0, lastSync: Date.now() }); }
+function tourStart() {
+  hideToast(); // Undo dari data asli tidak boleh ditekan di data contoh, dan sebaliknya di tourEnd
+  demo = { data, sync, ui }; sync = { deviceId: sync.deviceId, deviceName: sync.deviceName, dirty: [], tomb: [] }; ui = { ...ui, reminder: null };
+  Sync = Tour.demoSync(() => { tourFill(); devices = null; render(); }); devices = null;
+  tourFill(); document.documentElement.classList.add('touring'); document.getElementById('tour').hidden = false;
+  tourGo(0); focusOn('#tour h3');
+}
+function tourGo(n) {
+  if (n >= tour.steps.length) return tourEnd();
+  const dir = n < tour.at ? -1 : 1, x = tour.steps[n]; tour.at = n;
+  const show = () => {
+    hideToast(); form = null; renderModal(); dueAll = false; logQ = ''; bookPick = null;
+    ui = { ...ui, tab: x.tab || 'today', level: 'N3', open: x.open || [], hmPick: null, fcPick: null, year: null, histLimit: 15 }; render();
+    const b = x.press && tourSee(x.press); if (b) b.click();
+    return !x.el || tourSee(x.el);
+  };
+  // yang dijelaskan sudah terhapus saat mencoba: isi ulang data contoh. Tetap tidak ada (menu samping di HP): lewati
+  if (!show()) { tourFill(); if (!Sync.user()) Sync.signIn(); if (!show()) return tourGo(n + dir); }
+  document.getElementById('tour').innerHTML = `<div class="tcol"><div class="row"><span class="small muted">${x.s} · ${n + 1}/${tour.steps.length}</span><button class="linkbtn" data-tourend>Lewati</button></div>
+    <div class="ttext"><h3 tabindex="-1">${x.t}</h3><p>${x.x}</p>${x.go ? `<p class="ttry" role="status"><b>Coba:</b> ${x.go[1]}</p>` : ''}</div>
+    <div class="row"><button class="btn" data-tourgo="-1" ${n ? '' : 'disabled'}>Kembali</button><button class="btn primary" data-tourgo="1">${n + 1 < tour.steps.length ? 'Lanjut' : 'Selesai'}</button></div></div>`;
+  tourSize(); scrollTo(0, 0); const el = x.el && tourSee(x.el); if (el) el.scrollIntoView({ block: 'nearest' });
+}
+function tourEnd() {
+  hideToast(); form = null; renderModal();
+  ({ data, sync, ui } = demo); demo = null; Sync = Live; ui.tour = 1;
+  devices = null; dueAll = false; logQ = ''; bookPick = null; refreshPerm();
+  document.documentElement.classList.remove('touring'); document.getElementById('tour').hidden = true;
+  document.querySelectorAll('.tour-on').forEach(x => x.classList.remove('tour-on'));
+  commit(); scrollTo(0, 0); focusOn('#tabs [aria-current=page]');
+}
+const tourSize = () => document.documentElement.style.setProperty('--tour', document.getElementById('tour').offsetHeight + 'px');
+new ResizeObserver(tourSize).observe(document.getElementById('tour'));
+['click', 'input'].forEach(k => document.addEventListener(k, e => {
+  const x = demo && tour.steps[tour.at];
+  if (x && x.go && e.isTrusted && e.target.closest(x.go[0])) { const p = document.querySelector('.ttry'); if (!p.classList.contains('ok')) { p.classList.add('ok'); p.insertAdjacentText('beforeend', ' ✓'); } }
+}, true));
+
 /* ---------- events ---------- */
 document.addEventListener('click', async e => {
   const q = s => e.target.closest(s); let b;
-  if (q('.sidebtn')) { ui.rail = !ui.rail; save(); render(); }
+  if (q('[data-tour]')) tourStart();
+  else if (q('[data-tourend]')) { tourEnd(); toast('Tur bisa dibuka lagi di Settings → How to use.'); }
+  else if ((b = q('[data-tourgo]'))) { const n = +b.dataset.tourgo; tourGo(tour.at + n); if (demo) focusOn(`[data-tourgo="${n}"]:enabled`) || focusOn('[data-tourgo="1"]'); }
+  else if (q('.sidebtn')) { ui.rail = !ui.rail; save(); render(); }
   else if ((b = q('[data-tab]'))) { ui.tab = b.dataset.tab; dueAll = false; logQ = ''; ui.hmPick = bookPick = null; ui.histLimit = 15; if (ui.tab === 'settings') devices = null; save(); render(); scrollTo(0, 0); }
   else if ((b = q('[data-level]'))) { ui.level = b.dataset.level; dueAll = false; ui.fcPick = bookPick = null; save(); render(); }
   else if ((b = q('[data-log]'))) openLog(b.dataset.log);
@@ -699,12 +764,13 @@ document.addEventListener('click', async e => {
     if (b.dataset.export === 'csv') await saveFile(`nihongo-tracker-${today()}.csv`, toCSV(), 'text/csv');
     else { const ok = await saveFile(`nihongo-tracker-backup-${today()}.json`, JSON.stringify({ app: 'nihongo-tracker', version: 1, exported: new Date().toISOString(), materials: data.materials, sessions: data.sessions, exams: data.exams, settings: data.settings }, null, 1), 'application/json'); if (ok) { sync.lastBackup = Date.now(); save(); render(); } }
   }
+  else if (q('[data-restore]') && demo) { const d = Tour.sample(today(), addDays); d.sessions.splice(-8); form = { kind: 'restore', d: { ...d, exported: Date.now() - 7 * 864e5 } }; renderModal(); }
   else if (q('[data-restore]')) document.getElementById('restoreFile').click();
-  else if ((b = q('[data-fix]'))) Native.fix(b.dataset.fix);
+  else if ((b = q('[data-fix]'))) askPerm(b.dataset.fix);
   else if ((b = q('[data-remind]'))) {
     const k = b.dataset.remind, on = !reminder()[k];
     setReminder({ [k]: on }); render(); document.querySelector(`[data-remind="${k}"]`).focus();
-    if (k === 'on' && on && !perm.notif) Native.fix('notif');
+    if (k === 'on' && on && !perm.notif && !demo) askPerm('notif');
   }
   else if ((b = q('[data-reset]'))) {
     if (!armed(b, 'Sure? Tap again')) return;
@@ -855,38 +921,41 @@ document.addEventListener('keydown', e => {
 });
 // Saat aplikasi dibuka lagi: segarkan tanggal dan sync
 document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (!typing()) render(); if (Sync.user() && Date.now() - sync.lastSync > 60e3) Sync.schedule(300); });
-window.addEventListener('online', () => Sync.schedule(500));
+window.addEventListener('online', () => Live.schedule(500));
 
 // Hanya daftar yang digambar ulang, supaya papan ketik Jepang (IME) tidak terputus
 document.addEventListener('input', e => { if (e.target.id === 'e-d') markExamPick(); if (e.target.id === 'logq') { logQ = e.target.value; ui.histLimit = 15; document.getElementById('loglist').innerHTML = logList(); } });
 const typing = () => form || (document.activeElement && document.activeElement.id === 'logq');
 
 /* ---------- start ---------- */
+function askPerm(what) { if (demo) { perm = { ...perm, [what]: true }; render(); } else Native.fix(what); }
+const refreshPerm = () => Native.app && Native.status().then(p => { const same = p.notif === perm.notif && p.battery === perm.battery; perm = p; if (!same && ui.tab === 'settings' && !form) render(); });
 // Header dipaku di atas; tingginya dipakai sebagai jarak isi halaman
 new ResizeObserver(([x]) => document.documentElement.style.setProperty('--top', x.target.offsetHeight + 'px')).observe(document.querySelector('.top'));
 render();
 // Sebelum Sync.init, supaya sync di latar belakang bisa melapor selesai
-Native.connect(androidState, {
-  resume: () => Native.status().then(p => { const same = p.notif === perm.notif && p.battery === perm.battery; perm = p; if (!same && ui.tab === 'settings' && !form) render(); }),
-  sync: () => Sync.schedule(0),
+Native.connect(() => onReal(androidState), {
+  resume: refreshPerm,
+  sync: () => Live.schedule(0),
   open: key => { // dari widget atau notifikasi
+    if (demo) tourEnd();
     if (form && formState() !== form._init) return; // isian yang belum disimpan tidak dibuang
     const [m, ch] = key.split(':'), book = mat(m), ok = book && units(book).includes(+ch);
     if (form) closeModal();
     ui.tab = 'today'; if (ok) ui.level = book.level;
     save(); render(); scrollTo(0, 0); if (ok) openLog(key);
   },
-  back: () => { if (form) { dismissModal(); return true; } if (ui.tab === 'today') return false; ui.tab = 'today'; save(); render(); scrollTo(0, 0); return true; },
+  back: () => { if (form) { dismissModal(); return true; } if (demo) { if (tour.at) tourGo(tour.at - 1); else tourEnd(); return true; } if (ui.tab === 'today') return false; ui.tab = 'today'; save(); render(); scrollTo(0, 0); return true; },
 });
-Sync.init({
-  getData: () => data,
-  getSync: () => sync,
+Live.init({
+  getData: () => onReal(() => data),
+  getSync: () => onReal(() => sync),
   deviceIcon: () => thisDevice()[0],
   saveLocal: () => { save(); if (!typing()) render(); },
   onStatus: s => {
     if (s !== 'loading' && s !== 'syncing') Promise.resolve(saved).then(Native.finish);
     setSpin(s === 'syncing'); if (ui.tab === 'settings' && !form && !document.activeElement?.closest?.('#authForm')) render(); },
-  onAuth: u => {
+  onAuth: u => { onReal(() => {
     if (u && data.owner && data.owner !== u.uid) { // akun lain: mulai bersih
       data = blank(); Object.assign(sync, { lastPull: 0, lastSync: 0, dirty: [], tomb: [], dirtyMeta: false });
     }
@@ -894,7 +963,10 @@ Sync.init({
       data.owner = u.uid; sync.first = true; sync.lastPull = 0;
       sync.dirty = [...new Set([...sync.dirty, ...data.sessions.map(s => s.id)])];
     }
+    });
     devices = null; save(); render();
   },
 });
 if (!Native.app && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+// Pertama kali dipakai: belum ada data dan belum pernah melihat tur
+if (!Native.background && !ui.tour && !data.owner && !data.materials.length && !data.sessions.length) tourStart();

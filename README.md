@@ -37,6 +37,7 @@ Settings → **Backup (JSON)** sebulan sekali, lalu simpan file-nya di Google Dr
 | `app.js` | Logika aplikasi: jadwal review, tampilan, penyimpanan lokal |
 | `sync.js` | Login dan sync dengan Firebase |
 | `firebase-config.js` | Konfigurasi project Firebase |
+| `tour.js` | Tur fitur: langkah, data contoh, dan sync tiruan. Ubah kalau ada fitur baru |
 | `native.js`, `android/` | Jembatan ke aplikasi Android, dan kode widget, pengingat, serta sync latar belakang |
 | `firestore.rules` | Aturan keamanan: setiap akun hanya bisa membaca datanya sendiri |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Supaya bisa di-install dan dipakai offline |
